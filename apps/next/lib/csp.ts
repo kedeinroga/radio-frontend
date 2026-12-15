@@ -110,21 +110,22 @@ export const TRUSTED_DOMAINS = {
 /**
  * Build CSP directives
  */
-export function buildCSPDirectives(nonce: string): Record<string, string[]> {
+export function buildCSPDirectives(nonce?: string): Record<string, string[]> {
   return {
     // Default fallback for all resource types
     'default-src': [TRUSTED_DOMAINS.self],
 
     // Scripts: Allow inline scripts with nonce, trusted domains
+    // Sin nonce (CSP estática): 'unsafe-inline' para los scripts inline de Next y lista de
+    // hosts. Un nonce por petición obliga a renderizar cada página en el servidor en cada
+    // visita (sin caché), que es lo que agotaba el CPU gratuito de Vercel.
     'script-src': [
       TRUSTED_DOMAINS.self,
-      `'nonce-${nonce}'`,
+      ...(nonce ? [`'nonce-${nonce}'`, "'strict-dynamic'"] : ["'unsafe-inline'"]),
       ...TRUSTED_DOMAINS.analytics,
       ...TRUSTED_DOMAINS.adSense,
       // Allow 'unsafe-eval' only in development for HMR
       ...(isDevelopment ? ["'unsafe-eval'"] : []),
-      // Strict dynamic for progressive enhancement
-      "'strict-dynamic'",
     ],
 
     // Styles: Allow inline styles, trusted domains
@@ -225,7 +226,7 @@ export function buildCSPHeader(directives: Record<string, string[]>): string {
 /**
  * Additional security headers
  */
-export function getSecurityHeaders(nonce: string): Record<string, string> {
+export function getSecurityHeaders(nonce?: string): Record<string, string> {
   // Build CSP directives
   const cspDirectives = buildCSPDirectives(nonce)
   const cspHeader = buildCSPHeader(cspDirectives)
@@ -234,10 +235,8 @@ export function getSecurityHeaders(nonce: string): Record<string, string> {
     // Content Security Policy
     'Content-Security-Policy': cspHeader,
 
-    // Report CSP violations (optional, for monitoring)
-    ...(isProduction ? {
-      'Content-Security-Policy-Report-Only': `${cspHeader}; report-uri /api/csp-report`,
-    } : {}),
+    // Sin Content-Security-Policy-Report-Only: duplicaba la política y cada aviso del
+    // navegador era una invocación más a /api/csp-report.
 
     // Prevent MIME type sniffing
     'X-Content-Type-Options': 'nosniff',

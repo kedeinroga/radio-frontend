@@ -220,7 +220,8 @@ export function StationDetails({ station }: StationDetailsProps) {
           {station.tags.map((tag: string) => (
             <a
               key={tag}
-              href={`/genre/${tag.toLowerCase()}`}
+              href={`/${locale}/genre/${encodeURIComponent(tag.toLowerCase())}`}
+              rel="nofollow"
               className="font-broadcast text-[11px] px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] hover:border-amber-500/30 text-neutral-500 hover:text-amber-400 transition-all duration-200"
             >
               #{tag}

@@ -1,5 +1,3 @@
-import { headers } from 'next/headers'
-
 const ADSENSE_ID = process.env.NEXT_PUBLIC_GOOGLE_ADSENSE_ID
 
 /**
@@ -13,17 +11,14 @@ const ADSENSE_ID = process.env.NEXT_PUBLIC_GOOGLE_ADSENSE_ID
  *
  * React 19 sube el <script async> al <head> y lo deduplica entre páginas.
  */
-export async function AdSenseScript() {
+export function AdSenseScript() {
   if (!ADSENSE_ID) return null
-  // Nonce requerido: la CSP usa 'strict-dynamic'
-  const nonce = (await headers()).get('x-nonce') ?? undefined
 
   return (
     <script
       async
       src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_ID}`}
       crossOrigin="anonymous"
-      nonce={nonce}
     />
   )
 }

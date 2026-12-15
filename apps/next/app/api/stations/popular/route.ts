@@ -30,7 +30,14 @@ export async function GET(request: NextRequest) {
     const country = searchParams.get('country')
     const data = await getPopularStations(limit, country || undefined)
 
-    return NextResponse.json({ data, meta: { total: data.length } }, { status: 200 })
+    // Mismo ranking para todos: el CDN lo sirve 1 h sin invocar la función
+    return NextResponse.json(
+      { data, meta: { total: data.length } },
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' },
+      }
+    )
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error'
     console.error('[GET /api/stations/popular] Radio Browser error:', message)
