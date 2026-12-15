@@ -1,9 +1,8 @@
 import Link from 'next/link'
 import { AdSenseScript } from '@/components/AdSenseScript'
-import { headers } from 'next/headers'
 import { Station } from '@radio-app/app'
 import { FAQSection } from '@/components/FAQSection'
-import { PopularStations } from '@/components/PopularStations'
+import { HomeStations } from '@/components/HomeStations'
 import { GENRE_HUBS, COUNTRY_HUBS } from '@/lib/editorial'
 
 // Import translations statically for SSR
@@ -16,10 +15,9 @@ import { StationServerRepository } from '@/lib/repositories/StationServerReposit
 
 const stationRepo = new StationServerRepository()
 
-// Dinámica: lee el país del visitante (cf-ipcountry). Las consultas a Radio Browser
-// siguen cacheadas 1h en el data cache (lib/radioBrowser/client).
-
-const LOCAL_STATIONS_LIMIT = 10
+// Estática con ISR: se regenera como mucho una vez por hora y el CDN sirve el resto de visitas.
+// La fila "Populares en tu país" se pide desde el navegador (components/HomeStations).
+export const revalidate = 3600
 
 interface PageProps {
   params: Promise<{ locale: string }>
@@ -72,32 +70,12 @@ export default async function HomePage({ params }: PageProps) {
   // Only H1 title is enhanced for SEO keywords
   const seoTitle = getSEOTitle(locale)
   
-  // País del visitante. El dominio pasa por el proxy de Cloudflare, así que Vercel ve la IP de
-  // Cloudflare y su x-vercel-ip-country es el del centro de datos, no el del visitante: manda
-  // cf-ipcountry. x-vercel-ip-country solo vale en accesos directos (*.vercel.app). En local o
-  // sin header no hay fila local. XX = desconocido, T1 = Tor.
-  const headersList = await headers()
-  const ipCountry = (
-    headersList.get('cf-ipcountry') ?? headersList.get('x-vercel-ip-country')
-  )?.toUpperCase()
-  const visitorCountry =
-    ipCountry && /^[A-Z]{2}$/.test(ipCountry) && ipCountry !== 'XX' ? ipCountry : undefined
-
   // SSR: Fetch stations on the server for SEO
-  const [stations, localStations] = await Promise.all([
-    stationRepo.getPopular(20).catch((error) => {
-      console.error('[HomePage SSR] Error fetching stations:', error)
-      // Fallback to empty array - component will handle error state
-      return [] as Station[]
-    }),
-    visitorCountry
-      ? stationRepo.getPopular(LOCAL_STATIONS_LIMIT, visitorCountry).catch((error) => {
-          console.error('[HomePage SSR] Error fetching local stations:', error)
-          return [] as Station[]
-        })
-      : Promise.resolve([] as Station[]),
-  ])
-  const localIds = localStations.map((station) => station.id)
+  const stations = await stationRepo.getPopular(20).catch((error) => {
+    console.error('[HomePage SSR] Error fetching stations:', error)
+    // Fallback to empty array - component will handle error state
+    return [] as Station[]
+  })
 
   // Serialize Station objects to plain objects for Next.js (can't pass class instances to Client Components)
   const toPlain = (station: Station) => ({
@@ -116,7 +94,6 @@ export default async function HomePage({ params }: PageProps) {
     votes: station.votes,
   })
   const plainStations = stations.map(toPlain)
-  const plainLocalStations = localStations.map(toPlain)
 
   return (
     <main id="main-content" className="min-h-screen p-6 md:p-8">
@@ -134,16 +111,7 @@ export default async function HomePage({ params }: PageProps) {
         </header>
 
         {/* Populares en el país del visitante, luego el ranking global sin repetirlas */}
-        {plainLocalStations.length > 0 && (
-          <div className="mb-12">
-            <PopularStations
-              initialStations={plainLocalStations}
-              country={visitorCountry}
-              limit={LOCAL_STATIONS_LIMIT}
-            />
-          </div>
-        )}
-        <PopularStations initialStations={plainStations} excludeIds={localIds} />
+        <HomeStations initialStations={plainStations} />
 
         {/* Explorar: enlaces a las páginas hub de género y país */}
         {[

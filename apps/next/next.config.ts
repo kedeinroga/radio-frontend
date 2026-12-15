@@ -1,10 +1,11 @@
-const path = require('path');
+import path from 'path'
+import type { NextConfig } from 'next'
+import { getSecurityHeaders } from './lib/csp'
 
 // Check if we're in build mode to skip data collection
 const isBuild = process.env.NODE_ENV === 'production' && process.argv.includes('build');
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+const nextConfig: NextConfig = {
   // Transpile packages from monorepo
   transpilePackages: [
     '@radio-app/app',
@@ -39,7 +40,7 @@ const nextConfig = {
   output: 'standalone',
 
   // Webpack configuration to resolve path aliases
-  webpack: (config, { isServer }) => {
+  webpack: (config: any, { isServer }: { isServer: boolean }) => {
     config.resolve.alias = {
       ...config.resolve.alias,
       '@': path.resolve(__dirname),
@@ -80,28 +81,11 @@ const nextConfig = {
   // Production optimizations
   productionBrowserSourceMaps: false, // Disable source maps in production to save space
 
-  // Output configuration
-  output: 'standalone', // Optimize for serverless
-
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-      {
-        protocol: 'http',
-        hostname: '**',
-      },
-    ],
-    // Optimize for Vercel free tier
-    formats: ['image/avif', 'image/webp'],
-    minimumCacheTTL: 60,
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256],
-    dangerouslyAllowSVG: false, // Disable SVG to prevent XSS
-    contentDispositionType: 'attachment', // Force download for unsafe files
-    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
+    // Los logos de las emisoras vienen de miles de hosts distintos: optimizarlos agotaba las
+    // 5000 transformaciones gratis del mes y además dejaba /_next/image como proxy abierto
+    // (remotePatterns '**'). Se sirven tal cual; son favicons pequeños.
+    unoptimized: true,
   },
   env: {
     // Tell the app we're in build mode to skip data fetching
@@ -146,47 +130,16 @@ const nextConfig = {
     ]
   },
 
-  // Security Headers
+  // Security Headers (incluida la CSP, estática). Antes los ponía el middleware con un nonce por
+  // petición, lo que obligaba a renderizar cada página en cada visita.
   async headers() {
     return [
       {
         source: '/:path*',
-        headers: [
-          // Allow iframes from same origin (required for Google AdSense)
-          {
-            key: 'X-Frame-Options',
-            value: 'SAMEORIGIN',
-          },
-          // Prevent MIME type sniffing
-          {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
-          },
-          // Control referrer information
-          {
-            key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin',
-          },
-          // Restrict browser features
-          {
-            key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
-          },
-          // XSS Protection (legacy browsers)
-          {
-            key: 'X-XSS-Protection',
-            value: '1; mode=block',
-          },
-          // Force HTTPS in production
-          {
-            key: 'Strict-Transport-Security',
-            value: 'max-age=63072000; includeSubDomains; preload',
-          },
-          // Content Security Policy is handled by vercel.json to avoid conflicts
-        ],
+        headers: Object.entries(getSecurityHeaders()).map(([key, value]) => ({ key, value })),
       },
     ]
   },
 }
 
-module.exports = nextConfig
+export default nextConfig

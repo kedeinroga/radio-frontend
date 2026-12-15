@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { headers } from 'next/headers'
 import { Inter } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
@@ -38,9 +37,8 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode
 }) {
-  // Leer headers() mantiene el render dinámico, necesario para que Next aplique el nonce de
-  // la CSP ('strict-dynamic') a sus propios scripts. No quitar aunque no se use el valor.
-  await headers()
+  // Sin headers(): la CSP es estática (next.config.ts), así las páginas se pueden cachear (ISR)
+  // en vez de renderizarse en el servidor en cada visita.
 
   return (
     <html lang="es" className="dark" suppressHydrationWarning data-scroll-behavior="smooth">

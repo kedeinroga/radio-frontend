@@ -2,7 +2,8 @@ import { getAllBlogPosts } from '@/lib/blog-posts'
 import { GENRE_HUBS, COUNTRY_HUBS, EDITORIAL_LOCALE, type EditorialHub } from '@/lib/editorial'
 import { xmlResponse, type UrlEntry } from '@/lib/sitemap/xml'
 
-export const dynamic = 'force-dynamic'
+// Estático: se regenera una vez al día
+export const revalidate = 86400
 
 /**
  * GET /sitemap.xml

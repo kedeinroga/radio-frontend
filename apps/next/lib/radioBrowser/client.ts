@@ -29,9 +29,13 @@ const USER_AGENT = 'rradio.online/1.0'
 const REQUEST_TIMEOUT_MS = 8000
 const REVALIDATE_SECONDS = 60 * 60 // el catálogo cambia lento: 1h de caché en el data cache de Next
 
-/** Solo ~1/3 de las emisoras globales sirven por https; se sobre-pide y se filtra. */
-const OVERFETCH_FACTOR = 4
-const MAX_FETCH = 1000
+/**
+ * Radio Browser ya filtra https (is_https); solo se sobre-pide un poco para lo que descartan
+ * HLS, bloqueadas y duplicados. Antes se pedían hasta 1000 emisoras por consulta y parsear ese
+ * JSON en cada render era buena parte del CPU.
+ */
+const OVERFETCH_FACTOR = 2
+const MAX_FETCH = 200
 
 interface RadioBrowserStation {
   stationuuid: string
@@ -190,6 +194,7 @@ async function searchStations(query: StationQuery): Promise<StationDTO[]> {
     ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
     limit: Math.min(limit * OVERFETCH_FACTOR, MAX_FETCH),
     hidebroken: true,
+    is_https: true,
     order: 'votes',
     reverse: true,
   })

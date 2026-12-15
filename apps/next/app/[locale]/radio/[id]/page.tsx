@@ -16,8 +16,14 @@ interface PageProps {
   params: Promise<{ id: string; locale: string }>
 }
 
-// Force dynamic rendering - don't try to generate this page at build time
-export const dynamic = 'force-dynamic'
+// ISR bajo demanda: nada se genera en el build (generateStaticParams vacío); cada ficha se
+// renderiza la primera vez que alguien la pide y el CDN la sirve 24 h. Antes era force-dynamic:
+// cada visita (y cada rastreador) volvía a renderizarla en el servidor.
+export const revalidate = 86400
+export const dynamicParams = true
+export async function generateStaticParams() {
+  return []
+}
 
 // Helper to get translated text based on locale
 function getLocalizedText(locale: string) {

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateNonce, getSecurityHeaders } from './lib/csp'
 
 /**
  * Supported locales for the application
@@ -107,107 +106,40 @@ function shouldExcludePath(pathname: string): boolean {
 }
 
 /**
- * Next.js Middleware for i18n routing
- * 
- * Responsibilities:
- * 1. Detect locale from URL pathname
- * 2. If no locale found, detect from the app-locale cookie or Accept-Language header
- * 3. Redirect to URL with locale prefix: / -> /es/ or /en/
- * 4. Pass locale and CSP nonce to components via headers
+ * Middleware de i18n: solo redirige las rutas sin locale (/ -> /es/, /radio-online -> /es/radio-online).
+ *
+ * Las rutas que ya traen locale no pasan por aquí (ver matcher): las cabeceras de seguridad y la
+ * CSP son estáticas y las pone next.config.ts. Antes el middleware corría en cada visita para
+ * generar un nonce, y ese nonce impedía cachear cualquier página.
  */
-export async function middleware(request: NextRequest) {
+export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl
 
-  // Skip middleware for static assets and API routes
-  if (shouldExcludePath(pathname)) {
+  if (shouldExcludePath(pathname) || getLocaleFromPathname(pathname)) {
     return NextResponse.next()
   }
 
-  // Generate CSP nonce for this request
-  const nonce = generateNonce()
-
-  // Get security headers including CSP
-  const securityHeaders = getSecurityHeaders(nonce)
-
-  // i18n routing
-  // Get locale from pathname
-  const localeInPath = getLocaleFromPathname(pathname)
-
-  // If locale is present and valid, continue
-  if (localeInPath) {
-    // Clone request headers to pass nonce to server components
-    const requestHeaders = new Headers(request.headers)
-    requestHeaders.set('x-nonce', nonce)
-    requestHeaders.set('x-locale', localeInPath)
-
-    const response = NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    })
-
-    // Add locale to response headers for server components (legacy/client access)
-    response.headers.set('x-locale', localeInPath)
-    // Add CSP nonce to response headers
-    response.headers.set('x-nonce', nonce)
-    // Add security headers
-    Object.entries(securityHeaders).forEach(([key, value]) => {
-      response.headers.set(key, value)
-    })
-    return response
-  }
-
-  // No locale in path - need to redirect
-
-  // 1. Try to get locale from cookie (user preference)
+  // 1. Locale guardado en cookie (preferencia del usuario), 2. Accept-Language
   const cookieLocale = request.cookies.get('app-locale')?.value as SupportedLocale | undefined
+  const detectedLocale: SupportedLocale =
+    cookieLocale && SUPPORTED_LOCALES.includes(cookieLocale)
+      ? cookieLocale
+      : detectLocaleFromHeader(request)
 
-  let detectedLocale: SupportedLocale
-
-  if (cookieLocale && SUPPORTED_LOCALES.includes(cookieLocale)) {
-    detectedLocale = cookieLocale
-  } else {
-    // 2. Detect from Accept-Language header
-    detectedLocale = detectLocaleFromHeader(request)
-  }
-
-  // Redirect to path with locale prefix
-  const newUrl = new URL(`/${detectedLocale}${pathname}${search}`, request.url)
-
-  const response = NextResponse.redirect(newUrl)
-
-  // Set cookie to remember user's locale preference
+  const response = NextResponse.redirect(new URL(`/${detectedLocale}${pathname}${search}`, request.url))
   response.cookies.set('app-locale', detectedLocale, {
     maxAge: 60 * 60 * 24 * 365, // 1 year
     path: '/',
     sameSite: 'lax',
   })
-
-  // Add CSP nonce to response headers
-  response.headers.set('x-nonce', nonce)
-
-  // Add security headers
-  Object.entries(securityHeaders).forEach(([key, value]) => {
-    response.headers.set(key, value)
-  })
-
   return response
 }
 
-/**
- * Middleware configuration
- * Define which paths should be processed by the middleware
- */
 export const config = {
   matcher: [
     /*
-     * Match all request paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     * - public files (public folder)
-     * - .webmanifest files (PWA manifest)
+     * Todo menos: rutas con locale (es|en|fr|de), API, archivos de Next y estáticos.
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|webmanifest|ico|css|js|txt)$).*)',
+    '/((?!(?:es|en|fr|de)(?:/|$)|api/|_next/|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|webmanifest|ico|css|js|txt|xml|json)$).*)',
   ],
 }
